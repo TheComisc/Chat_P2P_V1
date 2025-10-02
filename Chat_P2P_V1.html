@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"/>
+  <title>Chat – Letra + Color + Temas</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <style>
+    /* ---------- VARIABLES POR TEMA ---------- */
+    .t-wa     { --bg:#0b141a; --header:#202c33; --msg-me:#005c4b; --msg-other:#202c33; --text:#e9edef; }
+    .t-dark   { --bg:#111111; --header:#222222; --msg-me:#004d40; --msg-other:#1c1c1c; --text:#eeeeee; }
+    .t-blue   { --bg:#001935; --header:#002b5c; --msg-me:#014f86; --msg-other:#003566; --text:#ffffff; }
+    .t-purple { --bg:#1e0033; --header:#3d0066; --msg-me:#6a00b3; --msg-other:#4d0080; --text:#ffffff; }
+    .t-aqua   { --bg:#003329; --header:#005c4f; --msg-me:#008577; --msg-other:#006d5f; --text:#ffffff; }
+    .t-yellow { --bg:#332200; --header:#664400; --msg-me:#b37700; --msg-other:#996000; --text:#ffffff; }
+
+    body{margin:0;font-family:Arial,Helvetica;background:var(--bg);color:var(--text);display:flex;flex-direction:column;height:100vh;transition:background .3s}
+    header{background:var(--header);padding:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+    input,button{padding:8px;border:none;border-radius:4px}
+    input{flex:1}
+    button{background:#25d366;color:#000;font-weight:bold;cursor:pointer}
+    #chat{flex:1;padding:10px;overflow-y:auto}
+    .msg{max-width:78%;margin:4px 0;padding:8px 12px;border-radius:12px;background:var(--msg-me);margin-left:auto;font-size:14px;word-break:break-word}
+    .msg.remote{background:var(--msg-other);margin-left:0}
+    .meta{font-size:11px;opacity:.7;margin-bottom:4px;display:flex;align-items:center;gap:6px}
+    .avatar{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:16px;color:#fff}
+    .bubble img{border-radius:8px;max-width:100%}
+    .bubble audio{width:100%;outline:0}
+    footer{display:flex;padding:8px;background:var(--header);gap:6px}
+    #status{position:fixed;bottom:4px;left:4px;font-size:11px;padding:2px 6px;border-radius:3px}
+    #status.online{background:#25d366;color:#000}
+    #status.offline{background:#c00;color:#fff}
+    #emojiPicker{position:absolute;bottom:60px;left:8px;background:var(--header);padding:6px;border-radius:8px;display:none;flex-wrap:wrap;gap:4px;max-width:320px;max-height:200px;overflow-y:auto}
+    #emojiPicker span{cursor:pointer;font-size:22px}
+    #progress{position:fixed;top:0;left:0;height:3px;background:#25d366;width:0;transition:width .3s}
+    #clearBtn,#themeBtn{background:#444;color:#fff}
+  </style>
+</head>
+<body class="t-wa">
+<header>
+  <input id="room" placeholder="Código sala" maxlength="20">
+  <input id="nick" placeholder="Tu nick" maxlength="15">
+  <button onclick="join()">Entrar</button>
+  <button onclick="leave()" disabled id="leaveBtn">Salir</button>
+  <button onclick="clearChat()" id="clearBtn">Borrar chat</button>
+  <button onclick="cycleTheme()" id="themeBtn">🎨 Tema</button>
+</header>
+
+<div id="chat"></div>
+<div id="progress"></div>
+
+<footer>
+  <input id="msg" placeholder="Escribe…" disabled maxlength="500">
+  <button onclick="toggleEmoji()">😀</button>
+  <button onclick="startRecord()" id="micBtn" disabled>🎤</button>
+  <input type="file" id="fileInput" style="display:none" accept="image/*,.pdf,.doc,.docx,.txt,.zip">
+  <button onclick="document.getElementById('fileInput').click()" id="clipBtn" disabled>📎</button>
+  <button onclick="send()" id="sendBtn" disabled>➤</button>
+</footer>
+
+<div id="emojiPicker"></div>
+<div id="status" class="offline"></div>
+
+<script src="https://unpkg.com/mqtt@4.3.7/dist/mqtt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/crypto-js@4.1.1/crypto-js.min.js"></script>
+<script>
+const $ = q => document.getElementById(q);
+let cli = null, room = '', nick = '', lastSent = 0, myAvatar = '', mediaRec = null, audioChunks = [];
+const emojis = [ "😀","😃","😄","😁","😆","😅","😂","🤣","🥲","☺️","😊","😇","🙂","🙃","😉","😌","😍","🥰","😘","😗","😙","😚","😋","😛","😝","😜","🤪","🤨","🧐","🤓","😎","🥸","🤩","🥳","😏","😒","😞","😔","😟","😕","🙁","☹️","😣","😖","😫","😩","🥺","😢","😭","😤","😠","😡","🤬","🤯","😳","🥵","🥶","😱","😨","😰","😥","😓","🤗","🤔","🤭","🤫","🤥","😶","😐","😑","😬","🙄","😯","😦","😧","😮","🥱","😴","🤤","😪","😵","🤐","🥴","🤢","🤮","🤧","😷","🤒","🤕","🤑","🤠","😈","👿","👹","👺","🤡","💩","👻","💀","☠️","👽","👾","🤖","🎃","😺","😸","😹","😻","😼","😽","🙀","😿","😾","🤲","👐","🙌","👏","🤝","👍","👎","👊","✊","🤛","🤜","🤞","✌️","🤟","🤘","👌","🤌","🤏","👈","👉","👆","👇","☝️","✋","🤚","🖐️","🖖","👋","🤙","💪","🦾","🖕","✍️","🙏","🦶","🦵","🦿","💄","💋","👄","🦷","👅","👂","🦻","👃","👣","👁️","👀","🦴","🦵","🌍","🎨","🔥","💧","🌟","🎉","✅","❤️","🧡","💛","💚","💙","💜","🖤","🤍","🤎","💔","❣️","💕","💞","💓","💗","💖","💘","💝","💟","☮️","✝️","☪️","🕉","☸️","✡️","🔯","🕎","☯️","☦️","🛐","⛎","♈","♉","♊","♋","♌","♍","♎","♏","♐","♑","♒","♓","🆔","⚛️","🉑","☢️","☣️","📴","📳","🈶","🈚","🈸","🈺","🈷️","✴️","🆚","💮","🉐","㊙️","㊗️","🈴","🈵","🈹","🈲","🅰️","🅱️","🆎","🆑","🅾️","🆘","❌","⭕","🛑","⛔","📛","🚫","💯","💢","♨️","🚷","🚯","🚳","🚱","🔞","📵","🚭","❗","❕","❓","❔","‼️","⁉️","🔅","🔆","〽️","⚠️","🚸","🔱","⚜️","🔰","♻️","✅","🈯","💹","❇️","✳️","❎","🌐","💠","Ⓜ️","🌀","💤","🏧","🚾","♿","🅿️","🈳","🈂️","🛂","🛃","🛄","🛅","🚹","🚺","🚼","🚻","🚮","🎦","📶","🈁","🔣","ℹ️","🔤","🔡","🔠","🆖","🆗","🆙","🆒","🆕","🆓","0️⃣","1️⃣","2️⃣","3️⃣","4️⃣","5️⃣","6️⃣","7️⃣","8️⃣","9️⃣","🔟","🔢","#️⃣","*️⃣","⏏️","▶️","⏸","⏯","⏹","⏺","⏭","⏮","⏩","⏪","⏫","⏬","◀️","🔼","🔽","➡️","⬅️","⬆️","⬇️","↗️","↘️","↙️","↖️","↕️","↔️","↪️","↩️","⤴️","⤵️","🔀","🔁","🔂","🔄","🔃","🎵","🎶","➕","➖","➗","✖️","♾","💲","💱","™️","©️","®️","〰️","➰","➿","🔚","🔙","🔛","🔝","🔜","✔️","☑️","🔘","🔴","🟠","🟡","🟢","🔵","🟣","⚫","⚪","🟤","🔺","🔻","🔸","🔹","🔶","🔷","🔳","🔲","▪️","▫️","◾","◽","◼️","◻️","🟥","🟧","🟨","🟩","🟦","🟪","⬛","⬜","🟫","🔈","🔇","🔉","🔊","🔔","🔕","📣","📢","👁️‍🗨️","💬","💭","🗯️","♠️","♣️","♥️","♦️","🃏","🎴","🀄","🕐","🕑","🕒","🕓","🕔","🕕","🕖","🕗","🕘","🕙","🕚","🕛","🕜","🕝","🕞","🕟","🕠","🕡","🕢","🕣","🕤","🕥","🕦","🕧" ];
+
+const BROKER = 'wss://broker.emqx.io:8084/mqtt';
+const MAX_FILE = 2 * 1024 * 1024;
+const MAX_MSG_DOM = 200;
+let msgCount = 0;
+let sharedKey = '';
+
+/* ---- NUEVO: para evitar duplicados ---- */
+const ownIds = new Set(); // guardamos los msgId que hemos enviado
+
+// ---------- utilidades ----------
+function colorPorNick(name){
+  const hash = name.split('').reduce((a,b)=>{a=(a<<5)-a+b.charCodeAt(0);return a&a},0);
+  const hue = Math.abs(hash)%360;
+  return `hsl(${hue},70%,45%)`;
+}
+function avatarLetra(name){
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 100;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = colorPorNick(name);
+  ctx.fillRect(0,0,100,100);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 48px Arial';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText((name[0]||'?').toUpperCase(), 50, 50);
+  return canvas.toDataURL('image/png');
+}
+
+function toggleEmoji(){
+  const p = $('emojiPicker');
+  p.style.display = p.style.display==='flex'?'none':'flex';
+}
+function fillEmoji(){
+  const p = $('emojiPicker');
+  p.innerHTML='';
+  emojis.forEach(e=>{
+    const sp=document.createElement('span');
+    sp.textContent=e;
+    sp.onclick=()=>{ $('msg').value+=e; toggleEmoji(); $('msg').focus(); };
+    p.appendChild(sp);
+  });
+}
+fillEmoji();
+
+function join(){
+  room  = $('room').value.trim();
+  const rawKey = prompt('Contraseña de sala (todos deben usar la misma):');
+  if(!room || !rawKey){alert('Room y contraseña obligatorios'); return;}
+  sharedKey = CryptoJS.SHA256(rawKey+room).toString();
+  nick = $('nick').value.trim() || 'Anon';
+  myAvatar = avatarLetra(nick);
+  $('status').textContent='Conectando…'; $('status').className='offline';
+  cli = mqtt.connect(BROKER);
+  cli.on('connect',()=>{
+    $('status').textContent='Conectado'; $('status').className='online';
+    cli.subscribe('chatp2p/'+room, {qos:1});
+    enable(true);
+  });
+  cli.on('error',e=>{ console.error(e); $('status').textContent='Error broker'; $('status').className='offline'; });
+  cli.on('close',()=>{ $('status').textContent='Desconectado'; $('status').className='offline'; });
+  cli.on('message',(t, payload)=>{
+    if(t!=='chatp2p/'+room) return;
+    let data;
+    try{
+      const plain = CryptoJS.AES.decrypt(payload.toString(), sharedKey).toString(CryptoJS.enc.Utf8);
+      data = JSON.parse(plain);
+    }catch(e){ console.warn('Paquete corrupto o clave incorrecta'); return; }
+
+    /* ---- NUEVO: descartar eco propio ---- */
+    if(ownIds.has(data.msgId)){ ownIds.delete(data.msgId); return; }
+
+    showMsg(data,false);
+  });
+}
+function leave(){ if(cli){ cli.end(); cli=null; } $('chat').innerHTML=''; enable(false); }
+function enable(on){
+  ['msg','sendBtn','leaveBtn','micBtn','clipBtn'].forEach(id => $(id).disabled=!on);
+  $('room').disabled = on;
+}
+function clearChat(){ $('chat').innerHTML=''; msgCount=0; }
+
+$('fileInput').onchange = e => {
+  const file = e.target.files[0];
+  if(!file)return;
+  if(file.size > MAX_FILE){ alert('Máximo 2 MB'); return; }
+  if(file.type.startsWith('image/')){
+    compressImg(file, 1280, 1280, base=> publishMedia('img', base, file.name));
+  }else{
+    fileToBase64(file, base=> publishMedia('file', base, file.name));
+  }
+};
+
+function fileToBase64(file, cb){
+  const rd = new FileReader();
+  rd.onload = () => cb(rd.result.split(',')[1]);
+  rd.readAsDataURL(file);
+}
+function compressImg(file, maxW, maxH, cb){
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+  img.onload = ()=>{
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    let {width:w, height:h} = img;
+    if(w>maxW||h>maxH){ const ratio=Math.min(maxW/w,maxH/h); w*=ratio; h*=ratio; }
+    canvas.width=w; canvas.height=h;
+    ctx.drawImage(img,0,0,w,h);
+    canvas.toBlob(blob=>{
+      fileToBase64(blob, cb);
+    }, 'image/jpeg', 0.8);
+  };
+  img.src=url;
+}
+
+/* ---- NUEVO: msgId único para media también ---- */
+function publishMedia(type, base64, filename){
+  const data = {
+    nick,
+    type,
+    payload:base64,
+    filename:filename.substring(0,100),
+    avatar:myAvatar,
+    ts:Date.now(),
+    msgId: Math.random().toString(36).slice(2)+Date.now().toString(36)
+  };
+  publish('chatp2p/'+room, data);
+  showMsg(data,true);
+}
+
+function publish(topic, obj){
+  if(obj.msgId) ownIds.add(obj.msgId);   // marcamos como propio
+  const cipher = CryptoJS.AES.encrypt(JSON.stringify(obj), sharedKey).toString();
+  cli.publish(topic, cipher, {qos:1});
+}
+
+function send(){
+  const txt = $('msg').value.trim();
+  if(!txt||!cli)return;
+  const now = Date.now();
+  if(now-lastSent<500){alert('Espera…');return;}
+  lastSent=now;
+  const data = {
+    nick,
+    msg:txt.substring(0,500),
+    avatar:myAvatar,
+    ts:now,
+    msgId: Math.random().toString(36).slice(2)+Date.now().toString(36)
+  };
+  publish('chatp2p/'+room, data);
+  showMsg(data,true);
+  $('msg').value='';
+}
+
+function showMsg(data,self){
+  const div = document.createElement('div');
+  div.className = 'msg' + (self?'':' remote');
+  const color = colorPorNick(data.nick);
+  const initial = (data.nick[0]||'?').toUpperCase();
+  let body = '';
+  if(data.type==='img'){
+    body = `<div class="bubble"><img src="data:image/jpeg;base64,${data.payload}" alt="img"/></div>`;
+  }else if(data.type==='file'){
+    body = `<div class="bubble"><a download="${esc(data.filename)}" href="data:application/octet-stream;base64,${data.payload}">📄 ${esc(data.filename)}</a></div>`;
+  }else if(data.type==='audio'){
+    body = `<div class="bubble"><audio controls src="data:audio/webm;base64,${data.payload}"></audio></div>`;
+  }else{
+    body = `<div class="bubble">${esc(data.msg)}</div>`;
+  }
+  div.innerHTML = `<div class="meta"><div class="avatar" style="background:${color}">${initial}</div>${esc(data.nick)} · ${new Date(data.ts).toLocaleTimeString()}</div>${body}`;
+  $('chat').appendChild(div);
+  div.scrollIntoView({behavior:'smooth'});
+  if(++msgCount > MAX_MSG_DOM){
+    const first = $('chat').firstChild;
+    if(first) first.remove();
+    msgCount = MAX_MSG_DOM;
+  }
+}
+
+function startRecord(){
+  if(mediaRec && mediaRec.state==='recording'){ mediaRec.stop(); return; }
+  navigator.mediaDevices.getUserMedia({audio:true}).then(stream=>{
+    audioChunks=[]; mediaRec=new MediaRecorder(stream);
+    mediaRec.ondataavailable=e=>audioChunks.push(e.data);
+    mediaRec.onstop=()=>{
+      const blob = new Blob(audioChunks, {type:'audio/webm'});
+      fileToBase64(blob, base=>publishMedia('audio', base, 'audio.webm'));
+      stream.getTracks().forEach(t=>t.stop());
+    };
+    mediaRec.start(30000);
+    $('micBtn').style.background='#c00';
+    mediaRec.onstop=()=>{ $('micBtn').style.background=''; };
+  }).catch(()=>alert('Micrófono denegado'));
+}
+function esc(t, max=200){
+  const d=document.createElement('div'); d.textContent=String(t||'').substring(0,max); return d.innerHTML;
+}
+$('msg').onkeydown = e => {if(e.key==='Enter') send();};
+
+/* ---------- TEMAS ---------- */
+const themes = ['t-wa','t-dark','t-blue','t-purple','t-aqua','t-yellow'];
+let tIdx = parseInt(localStorage.getItem('themeIdx')||0);
+document.body.className = themes[tIdx];
+function cycleTheme(){
+  tIdx = (tIdx+1)%themes.length;
+  document.body.className = themes[tIdx];
+  localStorage.setItem('themeIdx',tIdx);
+}
+</script>
+</body>
+</html>
